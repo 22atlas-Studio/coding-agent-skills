@@ -85,7 +85,8 @@ TS=$(date +%Y-%m-%dT%H-%M-%S)
 OUT=.codex/reviews/codereview-<topic>-${TS}.md
 git diff --no-color <base> HEAD > ./.codex-review-diff
 
-nohup codex exec --profile review-deep -c plugins={} \
+FINAL=$(mktemp) || exit 1
+nohup codex exec --profile review-deep -c plugins={} -o "$FINAL" \
   --skip-git-repo-check --color never --disable image_generation \
   "$(cat ~/.claude/skills/code-review/charter.md)" \
   > "$OUT" 2>&1 < /dev/null &
@@ -105,8 +106,11 @@ Wait with the Monitor tool (`until ! kill -0 <PID>`), not sleep-polling. Budget
 
 ## Step 4 - extract the verdict, and log what it cost
 
-Read from the **LAST** `codex` sentinel, not the first - on a deep run codex
-emits intermediate sentinels while still exploring:
+In the launching shell capture the exit status with
+`if wait "$PID"; then rc=0; else rc=$?; fi`. Start each run with
+`checked=no`. Read only the fresh `$FINAL` for the verdict. Set `checked=yes`
+only for a complete response with a `Checked:` line listing at least three
+distinct concrete checks, no conflicting verdicts and no interruption.
 
 Strip ANSI first. codex-cli 0.146.1 began emitting colour codes into REDIRECTED
 output, which silently zeroed both the sentinel match and the model/effort parse -
@@ -117,8 +121,8 @@ CLEAN=$(mktemp); sed -e 's/\x1b\[[0-9;]*m//g' "$OUT" > "$CLEAN"
 VERDICT=NO-VERDICT
 ran_model=$(awk '/^user$/{exit} /^model: /{print $2; exit}' "$CLEAN")
 ran_effort=$(awk '/^user$/{exit} /^reasoning effort: /{print $3; exit}' "$CLEAN")
-if [[ "$ran_model" == gpt-6.2-sol && "$ran_effort" == max ]]; then
-  VERDICT=$(awk '/^codex$/{seen=1; result=""; next} seen && /^VERDICT: (GO|NO-GO)$/{result=$2} END{print result ? result : "NO-VERDICT"}' "$CLEAN")
+if [[ "${rc:-}" == 0 && "${checked:-}" == yes && -s "$FINAL" && "$ran_model" == gpt-6.2-sol && "$ran_effort" == max ]]; then
+  VERDICT=$(awk '/^Checked: /{n=split(substr($0,10),a,",")} NF{last=$0} END{print n>=3 && last ~ /^VERDICT: (GO|NO-GO)$/ ? substr(last,10) : "NO-VERDICT"}' "$FINAL")
 fi
 ```
 
@@ -135,7 +139,7 @@ printf '%s verdict=%s model=%s effort=%s bytes=%s out=%s topic=%s\n' \
 
 Stop before using findings on NO-VERDICT or an interrupted run. Correct
 missing or mismatched pins and rerun. Read the full final response only
-after the check passes. Exit 0 with no findings block means the
+when checking the evidence. Exit 0 with no findings block means the
 review died (no-verdict death); re-run once, then fall back to the read-only
 reviewer agents rather than reporting a clean result.
 
@@ -148,6 +152,9 @@ reproduced - a reviewer's verdict is unverified input like any other.
 
 ## Step 6 - round 2, scoped to the delta
 
+Commit the scoped fixes first. Confirm the pre-fix base is an ancestor,
+the fix paths are clean, and the base-to-HEAD diff is nonempty and matches
+the intended fix list exactly. Stop on any mismatch.
 Repeat Steps 3 and 4 with the pre-fix commit as base, only the committed
 fix delta, the same charter and a fresh transcript. Check the new verdict
 before acting on findings or marking any fix resolved.

@@ -72,9 +72,10 @@ TS=$(date +%Y-%m-%dT%H-%M-%S)
 TOPIC="<derive-from-most-recent-commit-subject-or-cwd-project>"
 OUT=.codex/reviews/precheck-${TOPIC}-${TS}.md
 
-nohup codex exec --profile review -c plugins={} --color never --disable image_generation \
+FINAL=$(mktemp) || exit 1
+nohup codex exec --profile review -c plugins={} --color never --disable image_generation -o "$FINAL" \
   review --base <BASE_SHA> --skip-git-repo-check \
-  > "$OUT" 2>&1 &
+  > "$OUT" 2>&1 < /dev/null &
 PID=$!
 echo "Codex precheck PID=$PID  →  $OUT"
 ```
@@ -116,11 +117,16 @@ NOTES (validated 2026-05-22/23; sandbox backport 2026-06-07; image-gen crash fix
 
 After the run completes (Step 4), append a one-line record to the shared history log so the workhorse precheck path is measurable. **Log the model and effort codex ACTUALLY resolved** (they are printed in the transcript header) rather than the pin you asked for, plus transcript bytes as a context-burn proxy - without those fields a silent re-pin of the gate is invisible until the plan runs dry, which is precisely what happened in August:
 
+Before logging, read the fresh `$FINAL` after Step 4. Start with
+`complete=no` for every run. Set `complete=yes` only after confirming a
+complete review summary with findings or an explicit clean assessment.
+Reject errors, interruptions, interim notes and ambiguous results.
+
 ```bash
 verdict=NO-VERDICT
 ran_model=$(awk '/^user$/{exit} /^model: /{print $2; exit}' "$OUT")
 ran_effort=$(awk '/^user$/{exit} /^reasoning effort: /{print $3; exit}' "$OUT")
-if [[ "$ran_model" == gpt-6.2-sol && "$ran_effort" == medium ]] && awk '/^codex$/{seen=1; body=0; next} seen && NF{body=1} END{exit !body}' "$OUT"; then
+if [[ "${rc:-}" == 0 && "${complete:-}" == yes && -s "$FINAL" && "$ran_model" == gpt-6.2-sol && "$ran_effort" == medium ]]; then
   verdict=OK
 fi
 bytes=$(wc -c < "$OUT" | tr -d ' ')
@@ -143,19 +149,19 @@ A four-agent reviewer fan-out used to run here in parallel with Codex. It was re
 
 Use `/code-review` at a delivery boundary (a downstream push, a milestone handoff, or a store submission). That is where the heavier ruleset (ownership checks, Supabase IDOR, EAS env vars, NativeWind, Expo Router groups) earns its cost. Do not fire a multi-agent review on every push. The separate reviewer plugin that used to provide that fan-out is not in this library.
 
-### Step 4 - wait for completion (Monitor tool)
+### Step 4 - wait for completion in the launching shell
 
 ```
-Monitor: until ! ps -p <PID> >/dev/null 2>&1; do sleep 10; done
-         echo done; wc -l $OUT
+complete=no
+if wait "$PID"; then rc=0; else rc=$?; fi
 ```
 
 Set timeout 600000ms (10 min). If it exceeds, the diff was likely too broad - kill the process, suggest a tighter base, ask user.
 
 ### Step 5 - extract verdict
 
-Run the Step 3 history check first. Stop on NO-VERDICT. OK confirms only
-the header and response presence. Reject interrupted or incomplete reviews.
+Use the launching shell for Step 4. Run the Step 3 history check first.
+Stop on NO-VERDICT. Use `$FINAL` as authoritative for the verdict.
 
 Codex final message lands after a `codex` sentinel line near the bottom of the output file.
 
