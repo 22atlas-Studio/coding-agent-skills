@@ -127,7 +127,10 @@ printf '%s verdict=%s model=%s effort=%s bytes=%s out=%s topic=%s\n' \
   >> .codex/reviews/.history.log
 ```
 
-Check the resolved model and effort against the tracked review profile before accepting a verdict.
+Require `ran_model=gpt-6.2-sol` and `ran_effort=medium` for every routine
+review, including the inline fallback when no tracked profile exists. If
+either value is missing or different, record NO-VERDICT and rerun with the
+correct pins before accepting any findings or allowing a push.
 
 ### Step 3b - reviewer fan-out does not run inside precheck
 

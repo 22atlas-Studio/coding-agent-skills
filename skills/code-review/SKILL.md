@@ -147,7 +147,7 @@ reproduced - a reviewer's verdict is unverified input like any other.
 Re-review **only the fixes**, never the whole bundle again:
 
 ```bash
-codex exec --profile review-deep -c plugins={} review --color never --uncommitted   # or --commit <sha>
+codex exec --profile review-deep -c plugins={} --color never review --uncommitted   # or --commit <sha>
 ```
 
 Report each original finding as VERIFIED / NEW ISSUE / REMAINING. Repeat until
@@ -156,10 +156,15 @@ cost of this skill for no added coverage.
 
 ## Step 7 - ship report
 
+For each run, including a rerun, read `model:` and `reasoning effort:` from
+the Codex startup header. Accept the verdict only for `gpt-6.2-sol` and
+`max`. If either is missing or different, record NO-VERDICT, correct the
+profile and rerun. Fill the reviewer line from those observed values.
+
 ```
 ## Ship Report - <project>
 - Gates: <package>: PASS (0 errors)   <package-without-typecheck>: UNGATED
-- Reviewer: gpt-6.2-sol / max
+- Reviewer: <observed model> / <observed reasoning effort>
 - Findings: N (P1: n, P2: n)
 - Fixed: N   Accepted: N (each with justification)
 - Recommendation: GO / NO-GO
