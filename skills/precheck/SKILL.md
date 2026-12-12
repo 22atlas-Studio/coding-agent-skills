@@ -117,9 +117,12 @@ NOTES (validated 2026-05-22/23; sandbox backport 2026-06-07; image-gen crash fix
 After the run completes (Step 4), append a one-line record to the shared history log so the workhorse precheck path is measurable. **Log the model and effort codex ACTUALLY resolved** (they are printed in the transcript header) rather than the pin you asked for, plus transcript bytes as a context-burn proxy - without those fields a silent re-pin of the gate is invisible until the plan runs dry, which is precisely what happened in August:
 
 ```bash
-verdict=$(awk '/^codex$/{f=1} END{exit !f}' "$OUT" && echo OK || echo NO-VERDICT)
-ran_model=$(sed -n 's/^model:[[:space:]]*//p' "$OUT" | head -1)
-ran_effort=$(sed -n 's/^reasoning effort:[[:space:]]*//p' "$OUT" | head -1)
+verdict=NO-VERDICT
+ran_model=$(awk '/^user$/{exit} /^model: /{print $2; exit}' "$OUT")
+ran_effort=$(awk '/^user$/{exit} /^reasoning effort: /{print $3; exit}' "$OUT")
+if [[ "$ran_model" == gpt-6.2-sol && "$ran_effort" == medium ]] && awk '/^codex$/{seen=1; body=0; next} seen && NF{body=1} END{exit !body}' "$OUT"; then
+  verdict=OK
+fi
 bytes=$(wc -c < "$OUT" | tr -d ' ')
 printf '%s verdict=%s model=%s effort=%s bytes=%s out=%s topic=%s\n' \
   "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$verdict" "${ran_model:-unknown}" "${ran_effort:-unknown}" \
@@ -150,6 +153,9 @@ Monitor: until ! ps -p <PID> >/dev/null 2>&1; do sleep 10; done
 Set timeout 600000ms (10 min). If it exceeds, the diff was likely too broad - kill the process, suggest a tighter base, ask user.
 
 ### Step 5 - extract verdict
+
+Run the Step 3 history check first. Stop on NO-VERDICT. OK confirms only
+the header and response presence. Reject interrupted or incomplete reviews.
 
 Codex final message lands after a `codex` sentinel line near the bottom of the output file.
 

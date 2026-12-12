@@ -114,9 +114,12 @@ output, which silently zeroed both the sentinel match and the model/effort parse
 
 ```bash
 CLEAN=$(mktemp); sed -e 's/\x1b\[[0-9;]*m//g' "$OUT" > "$CLEAN"
-LAST=$(grep -n '^codex$' "$CLEAN" | tail -1 | cut -d: -f1)
-tail -n +"$((LAST + 1))" "$CLEAN" | head -160
-grep -oE 'VERDICT: (GO|NO-GO)' "$CLEAN" | tail -1
+VERDICT=NO-VERDICT
+ran_model=$(awk '/^user$/{exit} /^model: /{print $2; exit}' "$CLEAN")
+ran_effort=$(awk '/^user$/{exit} /^reasoning effort: /{print $3; exit}' "$CLEAN")
+if [[ "$ran_model" == gpt-6.2-sol && "$ran_effort" == max ]]; then
+  VERDICT=$(awk '/^codex$/{seen=1; result=""; next} seen && /^VERDICT: (GO|NO-GO)$/{result=$2} END{print result ? result : "NO-VERDICT"}' "$CLEAN")
+fi
 ```
 
 Then append the cost line, reading back the model codex ACTUALLY resolved rather
@@ -125,13 +128,14 @@ than the pin you asked for:
 ```bash
 printf '%s verdict=%s model=%s effort=%s bytes=%s out=%s topic=%s\n' \
   "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$VERDICT" \
-  "$(sed -n 's/^model:[[:space:]]*//p' "$CLEAN" | head -1)" \
-  "$(sed -n 's/^reasoning effort:[[:space:]]*//p' "$CLEAN" | head -1)" \
+  "${ran_model:-unknown}" "${ran_effort:-unknown}" \
   "$(wc -c < "$OUT" | tr -d ' ')" "$OUT" "<topic>" \
   >> .codex/reviews/.history.log
 ```
 
-**A missing verdict is not a pass.** Exit 0 with no findings block means the
+Stop before using findings on NO-VERDICT or an interrupted run. Correct
+missing or mismatched pins and rerun. Read the full final response only
+after the check passes. Exit 0 with no findings block means the
 review died (no-verdict death); re-run once, then fall back to the read-only
 reviewer agents rather than reporting a clean result.
 
@@ -144,11 +148,9 @@ reproduced - a reviewer's verdict is unverified input like any other.
 
 ## Step 6 - round 2, scoped to the delta
 
-Re-review **only the fixes**, never the whole bundle again:
-
-```bash
-codex exec --profile review-deep -c plugins={} --color never review --uncommitted   # or --commit <sha>
-```
+Repeat Steps 3 and 4 with the pre-fix commit as base, only the committed
+fix delta, the same charter and a fresh transcript. Check the new verdict
+before acting on findings or marking any fix resolved.
 
 Report each original finding as VERIFIED / NEW ISSUE / REMAINING. Repeat until
 clean. Round 2 on the full base range is the single easiest way to double the
@@ -156,10 +158,7 @@ cost of this skill for no added coverage.
 
 ## Step 7 - ship report
 
-For each run, including a rerun, read `model:` and `reasoning effort:` from
-the Codex startup header. Accept the verdict only for `gpt-6.2-sol` and
-`max`. If either is missing or different, record NO-VERDICT, correct the
-profile and rerun. Fill the reviewer line from those observed values.
+Fill the reviewer line from the observed Step 4 values.
 
 ```
 ## Ship Report - <project>
