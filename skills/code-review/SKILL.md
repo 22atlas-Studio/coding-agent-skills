@@ -82,7 +82,7 @@ prompt names - the same pattern `.githooks/pre-commit` uses.
 
 ```bash
 TS=$(date +%Y-%m-%dT%H-%M-%S)
-OUT=.codex/reviews/codereview-<topic>-${TS}.md
+OUT="$PWD/.codex/reviews/codereview-<topic>-${TS}.md"
 git diff --no-color <base> HEAD > ./.codex-review-diff
 
 FINAL=$(mktemp) || exit 1
@@ -134,7 +134,7 @@ printf '%s verdict=%s model=%s effort=%s bytes=%s out=%s topic=%s\n' \
   "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$VERDICT" \
   "${ran_model:-unknown}" "${ran_effort:-unknown}" \
   "$(wc -c < "$OUT" | tr -d ' ')" "$OUT" "<topic>" \
-  >> .codex/reviews/.history.log
+  >> "${OUT%/*}/.history.log"
 ```
 
 Stop before using findings on NO-VERDICT or an interrupted run. Correct

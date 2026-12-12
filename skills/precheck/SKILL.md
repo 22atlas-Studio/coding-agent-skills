@@ -70,7 +70,7 @@ Then fire, using the pinned `review` profile (validated reliable):
 ```bash
 TS=$(date +%Y-%m-%dT%H-%M-%S)
 TOPIC="<derive-from-most-recent-commit-subject-or-cwd-project>"
-OUT=.codex/reviews/precheck-${TOPIC}-${TS}.md
+OUT="$PWD/.codex/reviews/precheck-${TOPIC}-${TS}.md"
 
 FINAL=$(mktemp) || exit 1
 printf 'OUT=%s FINAL=%s\n' "$OUT" "$FINAL"
@@ -113,7 +113,6 @@ NOTES (validated 2026-05-22/23; sandbox backport 2026-06-07; image-gen crash fix
 - GOTCHA: `-s/--sandbox` is rejected by the `review` sub-subcommand ("unexpected argument '-s'"). The profile's `sandbox_mode` handles it.
 - The `codex exec review` subcommand IS purpose-built for diff review; do NOT pass a custom `[PROMPT]` along with `--base` - they are mutually exclusive (CLI rejects the combo).
 - `--base <sha>` works against any commit; doesn't have to be `origin/master`. For a re-run after a P1 fix, review ONLY the fix - `--commit <sha>` (a single commit) or `--uncommitted` (staged+unstaged+untracked) - instead of re-scanning the whole `--base` range. Cheaper and tighter.
-- Process runs ~2-4 min depending on diff size + model. Don't poll; use the Monitor tool until-loop.
 
 After the run completes (Step 4), append a one-line record to the shared history log so the workhorse precheck path is measurable. **Log the model and effort codex ACTUALLY resolved** (they are printed in the transcript header) rather than the pin you asked for, plus transcript bytes as a context-burn proxy - without those fields a silent re-pin of the gate is invisible until the plan runs dry, which is precisely what happened in August:
 
@@ -133,7 +132,7 @@ bytes=$(wc -c < "$OUT" | tr -d ' ')
 printf '%s verdict=%s model=%s effort=%s bytes=%s out=%s topic=%s\n' \
   "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$verdict" "${ran_model:-unknown}" "${ran_effort:-unknown}" \
   "$bytes" "$OUT" "$TOPIC" \
-  >> .codex/reviews/.history.log
+  >> "${OUT%/*}/.history.log"
 ```
 
 Require `ran_model=gpt-6.2-sol` and `ran_effort=medium` for every routine
