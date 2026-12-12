@@ -73,11 +73,11 @@ TOPIC="<derive-from-most-recent-commit-subject-or-cwd-project>"
 OUT=.codex/reviews/precheck-${TOPIC}-${TS}.md
 
 FINAL=$(mktemp) || exit 1
-nohup codex exec --profile review -c plugins={} --color never --disable image_generation -o "$FINAL" \
+printf 'OUT=%s FINAL=%s\n' "$OUT" "$FINAL"
+if codex exec --profile review -c plugins={} --color never --disable image_generation -o "$FINAL" \
   review --base <BASE_SHA> --skip-git-repo-check \
-  > "$OUT" 2>&1 < /dev/null &
-PID=$!
-echo "Codex precheck PID=$PID  →  $OUT"
+  > "$OUT" 2>&1 < /dev/null; then rc=0; else rc=$?; fi
+printf '%s\n' "$rc" > "$FINAL.status"
 ```
 
 CRITICAL placement: EVERY flag above is `exec`-level and must go BEFORE the `review` sub-subcommand. `review` accepts only `--commit`, `--base`, and `--skip-git-repo-check`, plus an optional prompt. Do not add a sandbox bypass.
@@ -149,30 +149,23 @@ A four-agent reviewer fan-out used to run here in parallel with Codex. It was re
 
 Use `/code-review` at a delivery boundary (a downstream push, a milestone handoff, or a store submission). That is where the heavier ruleset (ownership checks, Supabase IDOR, EAS env vars, NativeWind, Expo Router groups) earns its cost. Do not fire a multi-agent review on every push. The separate reviewer plugin that used to provide that fan-out is not in this library.
 
-### Step 4 - wait for completion in the launching shell
+### Step 4 - wait for the launch command to finish
+
+Use a ten-minute tool timeout. In a new shell rebind OUT, FINAL and TOPIC
+from the same run. A timeout or missing status means NO-VERDICT.
 
 ```
 complete=no
-if wait "$PID"; then rc=0; else rc=$?; fi
+rc=$(cat "$FINAL.status") || rc=unknown
 ```
-
-Set timeout 600000ms (10 min). If it exceeds, the diff was likely too broad - kill the process, suggest a tighter base, ask user.
 
 ### Step 5 - extract verdict
 
-Use the launching shell for Step 4. Run the Step 3 history check first.
+Run the Step 3 history check first.
 Stop on NO-VERDICT. Use `$FINAL` as authoritative for the verdict.
 
-Codex final message lands after a `codex` sentinel line near the bottom of the output file.
-
-**Pitfall (found 2026-08-11, on a real review run): on a longer/deeper review, codex can emit an INTERMEDIATE `codex` sentinel line mid-transcript while it is still exploring/tool-calling, before the TRUE final verdict.** The naive first-match awk pattern below grabs that intermediate block instead - caught only because the extracted text was suspiciously identical to a prior round's finding. Always extract from the LAST `codex` sentinel, not the first:
-
-```bash
-LAST=$(grep -n '^codex$' "$OUT" | tail -1 | cut -d: -f1)
-tail -n +"$((LAST + 1))" "$OUT" | head -120
-```
-
-If you already ran the first-match form (`awk '/^codex$/{flag=1; next} flag' "$OUT"`), cross-check it against `tail -n 20 "$OUT"` before trusting it - if the file's literal last lines differ from what awk extracted, the verdict is wrong and you must re-extract from the last sentinel.
+Read the entire `$FINAL` for the summary and all findings. Use `$OUT`
+only for header checks and diagnostics. Stop if any part is unreadable.
 
 Look for `[P1]`, `[P2]` severity tags + `file:line` refs. Report a 3-column table to the user:
 

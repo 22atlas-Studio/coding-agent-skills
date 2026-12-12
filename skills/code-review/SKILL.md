@@ -86,11 +86,12 @@ OUT=.codex/reviews/codereview-<topic>-${TS}.md
 git diff --no-color <base> HEAD > ./.codex-review-diff
 
 FINAL=$(mktemp) || exit 1
-nohup codex exec --profile review-deep -c plugins={} -o "$FINAL" \
+printf 'OUT=%s FINAL=%s\n' "$OUT" "$FINAL"
+if codex exec --profile review-deep -c plugins={} -o "$FINAL" \
   --skip-git-repo-check --color never --disable image_generation \
   "$(cat ~/.claude/skills/code-review/charter.md)" \
-  > "$OUT" 2>&1 < /dev/null &
-PID=$!
+  > "$OUT" 2>&1 < /dev/null; then rc=0; else rc=$?; fi
+printf '%s\n' "$rc" > "$FINAL.status"
 ```
 
 - `--profile` and `-c` are **exec-level**: they precede everything.
@@ -101,13 +102,12 @@ PID=$!
 - Close stdin with `< /dev/null` or codex hangs on "Reading additional input".
 - Clean up `./.codex-review-diff` afterwards.
 
-Wait with the Monitor tool (`until ! kill -0 <PID>`), not sleep-polling. Budget
-10 min; `max` effort is slow by design.
+Use a ten-minute tool timeout. Wait for the launch command to finish.
 
 ## Step 4 - extract the verdict, and log what it cost
 
-In the launching shell capture the exit status with
-`if wait "$PID"; then rc=0; else rc=$?; fi`. Start each run with
+Rebind OUT and FINAL from the same run in a new shell. Read the status
+with `rc=$(cat "$FINAL.status") || rc=unknown`. Start each run with
 `checked=no`. Read only the fresh `$FINAL` for the verdict. Set `checked=yes`
 only for a complete response with a `Checked:` line listing at least three
 distinct concrete checks, no conflicting verdicts and no interruption.
@@ -194,7 +194,7 @@ editing it is how you tune what the frontier lane looks for.
 | Running this on routine iteration | That is `/precheck` (sol/medium). This lane is for delivery boundaries. |
 | Passing `--base` with the charter prompt | Mutually exclusive. Write the diff to a file and reference it. |
 | Omitting `-c plugins={}` | ~6K wasted input tokens on every turn; a profile cannot clear plugins. |
-| Round 2 over the full range | Re-review only the delta (`--uncommitted` / `--commit`). |
+| Round 2 over the full range | Follow Step 6 for the committed fix delta. |
 | Reviewing code that does not compile | Preflight gate first. |
 | Trusting exit 0 as a clean verdict | Parse for a real findings block; no verdict = failed review. |
 | Piping codex output | Buffers forever. Direct-redirect only. |
