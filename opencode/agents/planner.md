@@ -2,7 +2,7 @@
 name: planner
 description: Feature implementation planning agent. Use when scoping a new feature, estimating work, or producing an implementation checklist.
 mode: subagent
-model: openai/gpt-5.6-sol
+model: openai/gpt-6.2-sol
 permission:
   edit: allow
   bash: allow

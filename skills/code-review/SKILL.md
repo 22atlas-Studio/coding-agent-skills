@@ -1,17 +1,17 @@
 ---
 name: code-review
-description: Use when preparing to ship a client app, before App Store submission, before handoff, or when user says "review code", "pre-ship audit", "is this ready to ship", "find bugs". Runs the frontier codex reviewer (gpt-5.6-sol at max reasoning) over the deliverable, then fixes and re-verifies.
+description: Use when preparing to ship a client app, before App Store submission, before handoff, or when user says "review code", "pre-ship audit", "is this ready to ship", "find bugs". Runs the frontier codex reviewer (gpt-6.2-sol at max reasoning) over the deliverable, then fixes and re-verifies.
 ---
 
 # Pre-Ship Code Review - the frontier codex reviewer
 
 The single deepest review this library has. One frontier reviewer at maximum reasoning
-depth (`gpt-5.6-sol` / `max`) replaces the old parallel-Claude-agent passes, on
+depth (`gpt-6.2-sol` / `max`) replaces the old parallel-Claude-agent passes, on
 the reasoning that a second opinion is only worth paying for when it comes from a
 different model than the one that wrote the code.
 
 **This is the expensive lane and the ONLY deep one.** Routine pre-push review is
-`/precheck` (`gpt-5.6-sol` / medium). Do not run this on iteration.
+`/precheck` (`gpt-6.2-sol` / medium). Do not run this on iteration.
 
 ## When to use
 
@@ -22,7 +22,7 @@ different model than the one that wrote the code.
 
 ## Cost shape - read before firing
 
-`gpt-5.6-sol` at `max` is the top of the ladder available to us
+`gpt-6.2-sol` at `max` is the top of the ladder available to us
 (`low` < `medium` < `high` < `xhigh` < `max` < `ultra`; `low` is sol's own
 default, and `ultra` is banned - see below). Two things drive the bill, and they
 multiply:
@@ -159,7 +159,7 @@ cost of this skill for no added coverage.
 ```
 ## Ship Report - <project>
 - Gates: <package>: PASS (0 errors)   <package-without-typecheck>: UNGATED
-- Reviewer: gpt-5.6-sol / max
+- Reviewer: gpt-6.2-sol / max
 - Findings: N (P1: n, P2: n)
 - Fixed: N   Accepted: N (each with justification)
 - Recommendation: GO / NO-GO

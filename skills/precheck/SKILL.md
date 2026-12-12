@@ -87,8 +87,8 @@ This bit on 2026-08-13, on a real review run: the older form with `--color never
 
 | Lane | Profile | Model / effort | Use for |
 |---|---|---|---|
-| Routine | `--profile review` | `gpt-5.6-sol` / medium | every ordinary precheck. THE DEFAULT. |
-| Delivery boundary | **`/code-review`** | `gpt-5.6-sol` / max | client-repo push, App Store / TestFlight submission, prod deploy, a multi-commit handoff bundle. Do not hand-roll it here - `/code-review` owns the frontier lane and carries the pre-ship charter. |
+| Routine | `--profile review` | `gpt-6.2-sol` / medium | every ordinary precheck. THE DEFAULT. |
+| Delivery boundary | **`/code-review`** | `gpt-6.2-sol` / max | client-repo push, App Store / TestFlight submission, prod deploy, a multi-commit handoff bundle. Do not hand-roll it here - `/code-review` owns the frontier lane and carries the pre-ship charter. |
 
 **VOLUME matters more than tier on a long review (measured 2026-08-12).** Cost is
 `tokens x price`, and the tier only moves the second term. A trivial one-word turn
@@ -105,8 +105,8 @@ Do NOT reach for the deep lane because a diff feels important - reach for it whe
 
 NOTES (validated 2026-05-22/23; sandbox backport 2026-06-07; image-gen crash fix 2026-06-17; review profile 2026-07-11; cost tiering 2026-08-12):
 - `--profile review` layers `~/.codex/review.config.toml`, which PINS the model + effort + read-only sandbox + `approval_policy = "never"` + an empty `[mcp_servers]` table (no npx server boots for a read-only review). This makes the gate DETERMINISTIC - it no longer drifts when the interactive codex model changes or auto-migrates. Tracked source of truth for both lanes: `.codex/profiles/review.config.toml` and `.codex/profiles/review-deep.config.toml`; the home-dir copies mirror them. Read the pin out of the tracked file rather than trusting any model name quoted in prose - a stale hardcoded `gpt-5.5` in this skill and in the hook is exactly what hid the switch to sol for a week.
-- Valid codex slugs are `gpt-5.6-sol` / `-terra` / `-luna` (plus the older `gpt-5.5`). A bare `gpt-5.6` is NOT a slug; `gpt-5.4` and `gpt-5.4-mini` are flagged deprecated in codex's model cache.
-- FRESH-MACHINE FALLBACK: `--profile review` requires the home-dir `~/.codex/review.config.toml` to exist, else the review exits with NO-VERDICT. If it's absent, mirror the tracked profile into `~/.codex/`, or use inline pins read from it: `codex exec -c model="gpt-5.6-sol" -c model_reasoning_effort="medium" -c sandbox_mode="read-only" -c approval_policy="never" review --base <sha> ...`. (The tracked pre-push hook auto-falls-back this way, sourcing the pins FROM `.codex/profiles/`, so its fallback cannot drift from the real gate.)
+- Use `gpt-6.2-sol` with Codex CLI 0.177.3 or a later compatible version. Confirm the resolved model in the run output.
+- FRESH-MACHINE FALLBACK: `--profile review` requires the home-dir `~/.codex/review.config.toml` to exist, else the review exits with NO-VERDICT. If it's absent, mirror the tracked profile into `~/.codex/`, or use inline pins read from it: `codex exec -c model="gpt-6.2-sol" -c model_reasoning_effort="medium" -c sandbox_mode="read-only" -c approval_policy="never" review --base <sha> ...`. (The tracked pre-push hook auto-falls-back this way, sourcing the pins FROM `.codex/profiles/`, so its fallback cannot drift from the real gate.)
 - `--disable image_generation` STAYS (belt-and-suspenders alongside the profile's `features.image_generation = false`) and needs codex-cli >= 0.140. It turns off the built-in image_gen tool that codex wires to the dead `gpt-image-2` model. Without it, GPT-5.x occasionally calls image_gen at review-end, the API 400s (`image_generation_user_error: The model 'gpt-image-2' does not exist`), and the review dies with NO verdict. On 0.130 the toggle is accepted but ignored - upgrade first (`npm i -g @openai/codex@latest`).
 - ALWAYS direct-redirect with `>`, NEVER pipe (`feedback_codex_headless_no_pipe_buffering` - pipes buffer codex output indefinitely).
 - GOTCHA: `-s/--sandbox` is rejected by the `review` sub-subcommand ("unexpected argument '-s'"). The profile's `sandbox_mode` handles it.
@@ -127,7 +127,7 @@ printf '%s verdict=%s model=%s effort=%s bytes=%s out=%s topic=%s\n' \
   >> .codex/reviews/.history.log
 ```
 
-A routine precheck that logs `model=gpt-5.6-sol` is a misconfiguration, not a thorough review - check `~/.codex/review.config.toml` against `.codex/profiles/review.config.toml`.
+Check the resolved model and effort against the tracked review profile before accepting a verdict.
 
 ### Step 3b - reviewer fan-out does not run inside precheck
 
